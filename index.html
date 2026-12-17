@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>波予報</title>
+<meta name="theme-color" content="#0b4f6c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="波予報">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#061922);--ink:light-dark(#0b2532,#e5f1f6);--sub:light-dark(#4c6b79,#93b2c0);
+--sea:light-dark(#0b4f6c,#0a3446);--foam:light-dark(#e9f4f8,#0d2733);--line:light-dark(#cfe0e8,#1f4150);
+--acc:light-dark(#e8553a,#ff7a5c);--ok:light-dark(#128a5e,#3fd193);--mid:light-dark(#c47f00,#f2b440);--bad:light-dark(#c63b30,#ff7b6b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,"Hiragino Sans",sans-serif;overflow-x:clip}
+.wrap{max-width:900px;margin:0 auto}
+.hero{background:var(--sea);color:#fff;padding:calc(20px + env(safe-area-inset-top)) 16px 70px;position:relative}
+.hero>svg{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:48px;display:block}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0;font-weight:900}
+#reload{background:#ffffff1f;color:#fff;border:1px solid #ffffff40}
+.spots{display:flex;gap:8px;flex-wrap:wrap}
+.spots button{background:#ffffff1f;color:#fff;border:1px solid #ffffff40}
+.spots button[aria-pressed=true]{background:#fff;color:#0b4f6c}
+.upd{font-size:13px;opacity:.85;margin:12px 0 0}
+.upd a{color:#fff}
+main{padding:0 16px calc(56px + env(safe-area-inset-bottom));margin-top:-34px;position:relative}
+button{border:0;border-radius:10px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.days{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 10px}
+.days button{flex:0 0 auto;scroll-snap-align:start;min-width:86px;background:var(--bg);border:1px solid var(--line);color:var(--ink);display:grid;gap:2px;padding:8px 10px;font-weight:400;text-align:center}
+.days button[aria-pressed=true]{border:2px solid var(--acc);box-shadow:0 2px 8px #0002}
+.days .dd{font-weight:700}
+.days .st{font-size:13px;letter-spacing:1px}
+.days .mx{font-size:12px;color:var(--sub)}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 10px}
+.now{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;border:2px solid var(--sea);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+.now b{font-size:17px}
+.now .k{font-size:13px;color:var(--sub)}
+.now svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;vertical-align:-3px}
+.best{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center;background:var(--sea);color:#fff;border-radius:14px;padding:16px 18px;margin-bottom:12px}
+.best .big{font-size:clamp(32px,8vw,46px);font-weight:900;line-height:1}
+.best .k{font-size:13px;opacity:.85}
+.best .v{font-size:18px;font-weight:700}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px;margin-bottom:12px}
+.facts div{background:var(--foam);border-radius:10px;padding:8px 12px}
+.facts span{display:block;font-size:12px;color:var(--sub)}
+.facts b{font-size:18px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin:0 0 6px}
+.r{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
+.r.top{background:var(--foam);border-radius:10px}
+.r .t{font-weight:700;font-variant-numeric:tabular-nums}
+.bar{height:28px;background:var(--foam);border-radius:7px;position:relative;overflow:hidden}
+.r.top .bar{background:var(--bg)}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:7px;opacity:.9}
+.bar b{position:relative;padding:0 8px;line-height:28px;font-size:14px;white-space:nowrap}
+.r .s{font-size:14px;letter-spacing:1px;white-space:nowrap}
+.r .w{grid-column:2/-1;font-size:13px;color:var(--sub);display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}
+.w>span{display:inline-flex;align-items:center;gap:4px}
+.w svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.2;fill:none;flex:none}
+.tag{border-radius:99px;padding:0 8px;font-weight:700;color:#fff;font-size:12px;white-space:nowrap}
+.crowd{border:1px solid currentColor;border-radius:99px;padding:0 8px;font-size:12px;white-space:nowrap}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;min-height:44px}
+#cmt{white-space:pre-wrap;margin:0}
+.note{font-size:13px;color:var(--sub)}
+#msg{padding:16px 0;margin:0}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="top"><h1>波予報</h1><button id="reload">最新にする</button></div>
+  <div class="spots" id="spots"></div>
+  <p class="upd" id="upd">予報データを取得中…</p>
+</div>
+<svg viewBox="0 0 1200 48" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 C150 0 300 0 450 24 S750 48 900 22 1100 6 1200 20 V48 H0Z" fill="var(--bg)"/></svg>
+</header>
+
+<main><div class="wrap">
+  <div class="days" id="days" aria-label="日にち"></div>
+  <p id="msg" class="note" hidden></p>
+  <section id="day" hidden>
+    <div class="now" id="now" hidden></div>
+    <div class="best" id="best"></div>
+    <div class="facts" id="facts"></div>
+    <div class="card">
+      <h2>1時間ごとの予報</h2>
+      <div class="legend"><span>棒の長さ＝波高</span><span>色・★＝判定</span><span>矢印＝風・うねりの進む向き</span><span>混雑は予想</span></div>
+      <div id="rows"></div>
+    </div>
+    <div class="card">
+      <h2>コメント</h2>
+      <p id="cmt"></p>
+    </div>
+  </section>
+
+  <div class="card">
+    <h2>判定の設定</h2>
+    <div class="set">
+      <div><label for="lv">レベル</label><select id="lv"><option>初心者</option><option selected>中級者</option><option>上級者</option></select></div>
+      <div><label for="bd">ボード</label><select id="bd"><option>ショート</option><option>ファン／ミッド</option><option>ロング</option></select></div>
+      <div><label for="face">このポイントのビーチの向き（海の方向）</label><select id="face"></select></div>
+      <div><label for="kk">このポイントの波高の補正（沖の予報にかける）</label><select id="kk"></select></div>
+    </div>
+  </div>
+
+  <p class="note">波・うねり・風・水温の予報は気象モデル（<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>、CC BY 4.0）の沖の値で、いまの風は<a href="https://www.jma.go.jp/bosai/amedas/" target="_blank" rel="noopener">気象庁アメダス</a>の実測です。混雑は曜日・祝日・時間帯・波の良さ・ポイントの人気からの予想で、実際の人数ではありません。判定は数値からの目安です。離岸流・高波・天候など安全に関わることは、必ず現地の状況と公的な情報で確かめてください。</p>
+</div></main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+// face=ビーチが向く方角(海の方向) k=波高の補正 am=最寄りのアメダス pop=人気(1〜3)
+const SPOTS=[
+  {id:"iioka",name:"飯岡・マンション下",face:150,k:0.6,lat:35.68,lon:140.72,am:["45148","銚子"],pop:2},
+  {id:"byobu",name:"銚子・屏風ヶ浦",face:160,k:1,lat:35.69,lon:140.78,am:["45148","銚子"],pop:1},
+  {id:"hirai",name:"鹿嶋・平井",face:105,k:1,lat:35.97,lon:140.72,am:["40406","鹿嶋"],pop:2},
+  {id:"topsante",name:"トップサンテ下",face:100,k:1,lat:36.10,lon:140.70,am:["40311","鉾田"],pop:2},
+  {id:"yoshizaki",name:"匝瑳・吉崎",face:145,k:1,lat:35.64,lon:140.62,am:["45181","横芝光"],pop:2},
+  {id:"maruki",name:"鴨川・マルキ",face:135,k:1,lat:35.10,lon:140.13,am:["45361","鴨川"],pop:3},
+  {id:"hasaki",name:"波崎・正面",face:110,k:0.65,lat:35.74,lon:140.86,am:["45148","銚子"],pop:2},
+  {id:"oarai",name:"大洗",face:100,k:1,lat:36.30,lon:140.60,am:["40201","水戸"],pop:2},
+];
+const DIRS=["北","北北東","北東","東北東","東","東南東","南東","南南東","南","南南西","南西","西南西","西","西北西","北西","北北西"];
+const norm=d=>((d%360)+360)%360;
+const dirName=d=>DIRS[Math.round(norm(d)/22.5)%16];
+const ang=(a,b)=>Math.abs(((norm(a)-norm(b)+540)%360)-180);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WK="日月火水木金土";
+const arrow=d=>`<svg viewBox="0 0 20 20" style="transform:rotate(${norm(d)}deg)" aria-hidden="true"><path d="M10 2v15M5 12l5 5 5-5"/></svg>`;
+const wx=c=>c==null?"—":c===0?"快晴":c<=2?"晴れ":c===3?"くもり":c<=48?"霧":c<=57?"霧雨":c<=67?"雨":c<=77?"雪":c<=82?"にわか雨":c<=86?"にわか雪":"雷雨";
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let data=null,amedas=null,spot=0,day=0;
+
+// ---------- 設定（このブラウザに保存） ----------
+function settings(){try{return JSON.parse(localStorage.getItem('surf-web')||'{}');}catch{return {};}}
+function putSet(s){try{localStorage.setItem('surf-web',JSON.stringify(s));}catch{}}
+function saveSet(){const s=settings(),id=SPOTS[spot].id;s.lv=$('lv').value;s.bd=$('bd').value;
+  (s.face=s.face||{})[id]=+$('face').value;(s.k=s.k||{})[id]=+$('kk').value;s.spot=spot;putSet(s);}
+const faceOf=sp=>settings().face?.[sp.id]??sp.face;
+const kOf=sp=>settings().k?.[sp.id]??sp.k;
+
+// ---------- データ取得 ----------
+const MARINE=["wave_height","wave_period","wave_direction","swell_wave_height","swell_wave_period","swell_wave_direction","wind_wave_height","sea_surface_temperature","sea_level_height_msl"];
+const WEATHER=["wind_speed_10m","wind_direction_10m","wind_gusts_10m","temperature_2m","weather_code"];
+const KEY={wave_height:"h",wave_period:"p",wave_direction:"d",swell_wave_height:"sh",swell_wave_period:"sp",swell_wave_direction:"sd",wind_wave_height:"ww",sea_surface_temperature:"sst",sea_level_height_msl:"sl",wind_speed_10m:"ws",wind_direction_10m:"wd",wind_gusts_10m:"wg",temperature_2m:"ta",weather_code:"wc"};
+const DIG={sl:2,d:0,sd:0,wd:0,wc:0};
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json();}
+async function loadForecast(){
+  const loc=`latitude=${SPOTS.map(s=>s.lat)}&longitude=${SPOTS.map(s=>s.lon)}&timezone=Asia%2FTokyo&forecast_days=7`;
+  const [m,w]=await Promise.all([
+    getJSON(`https://marine-api.open-meteo.com/v1/marine?${loc}&hourly=${MARINE}`),
+    getJSON(`https://api.open-meteo.com/v1/forecast?${loc}&hourly=${WEATHER}&daily=sunrise,sunset&wind_speed_unit=ms`)]);
+  const M=[].concat(m),W=[].concat(w);
+  return {at:Date.now(),spots:SPOTS.map((s,n)=>{
+    const t=M[n].hourly.time,H={t};
+    for(const src of [M[n].hourly,W[n].hourly]) for(const [k,v] of Object.entries(src)){
+      if(k==="time")continue;const key=KEY[k],dg=DIG[key]??1,f=10**dg;
+      H[key]=v.slice(0,t.length).map(x=>x==null?null:Math.round(x*f)/f);}
+    const dl=W[n].daily;
+    return {id:s.id,hours:H,days:dl.time.map((d,i)=>({date:d,sunrise:dl.sunrise[i].slice(-5),sunset:dl.sunset[i].slice(-5)}))};
+  })};
+}
+async function loadAmedas(){
+  const t=(await (await fetch('https://www.jma.go.jp/bosai/amedas/data/latest_time.txt')).text()).trim();
+  const d=new Date(t),p=n=>String(n).padStart(2,'0');
+  const stamp=`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}00`;
+  const j=await getJSON(`https://www.jma.go.jp/bosai/amedas/data/map/${stamp}.json`);
+  const out={time:`${p(d.getHours())}:${p(d.getMinutes())}`,st:{}};
+  for(const s of SPOTS){const v=j[s.am[0]];if(v?.wind) out.st[s.am[0]]={ws:v.wind[0],wd:v.windDirection?.[0]===0?null:(v.windDirection?.[0]??null)*22.5,ta:v.temp?.[0]??null};}
+  return out;
+}
+
+// ---------- 祝日（混雑予想用） ----------
+function holiday(dt){
+  const y=dt.getFullYear(),m=dt.getMonth()+1,d=dt.getDate(),wd=dt.getDay();
+  const nth=(n,w)=>{const f=new Date(y,m-1,1).getDay();return 1+((w-f+7)%7)+(n-1)*7;};
+  const spring=Math.floor(20.8431+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  const autumn=Math.floor(23.2488+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  const fixed=[[1,1],[2,11],[2,23],[3,spring],[4,29],[5,3],[5,4],[5,5],[8,11],[9,autumn],[11,3],[11,23]];
+  const isH=(mm,dd)=>fixed.some(([a,b])=>a===mm&&b===dd)||(mm===1&&dd===nth(2,1)&&m===1)||(mm===7&&dd===nth(3,1)&&m===7)||(mm===9&&dd===nth(3,1)&&m===9)||(mm===10&&dd===nth(2,1)&&m===10);
+  if(isH(m,d))return true;
+  if(wd===1){const y2=new Date(dt);y2.setDate(d-1);if(fixed.some(([a,b])=>a===y2.getMonth()+1&&b===y2.getDate()))return true;} // 振替休日
+  if((m===12&&d>=29)||(m===1&&d<=3))return true; // 年末年始
+  if(m===8&&d>=13&&d<=16)return true; // お盆
+  return false;
+}
+function crowd(sp,date,hr,sc){
+  const dt=new Date(date+"T12:00"),off=dt.getDay()===0||dt.getDay()===6||holiday(dt);
+  const tf=off?(hr<=9?1:hr<=12?0.85:hr<=15?0.65:0.7):(hr<=8?0.75:hr<=15?0.35:0.55);
+  const cf=[0,0.3,0.55,0.8,1,1.15][sc];
+  const mo=dt.getMonth()+1,season=mo>=6&&mo<=9?1.15:mo<=3||mo===12?0.8:1;
+  const v=sp.pop/3*(off?1:0.45)*tf*cf*season;
+  return v<0.25?["空いていそう","var(--ok)"]:v<0.55?["ふつう","var(--mid)"]:["混みそう","var(--bad)"];
+}
+
+// ---------- 判定 ----------
+function judge(H,i,face,k){
+  const K=v=>v==null?null:Math.round(v*k*10)/10;
+  const h=K(H.h[i]),sh=K(H.sh[i]),ws=H.ws[i],wd=H.wd[i],sd=H.sd[i];
+  const per=(H.sh[i]!=null&&H.ww[i]!=null&&H.sh[i]>=H.ww[i])?Math.max(H.sp[i]??0,H.p[i]??0):H.p[i];
+  const lv=$('lv').value,bd=$('bd').value;
+  let wind="—";
+  if(ws!=null&&ws<2) wind="無風";
+  else if(wd!=null){const a=ang(wd,face);wind=a<=60?"オンショア":a<120?"サイド":"オフショア";}
+  const swA=sd!=null?ang(sd,face):null;
+  const size=h==null?"不明":h<0.4?"フラット":h<0.6?"ひざ":h<0.8?"もも":h<1.1?"腰":h<1.4?"腹":h<1.7?"胸":h<2.0?"肩":h<2.6?"頭":"頭オーバー";
+  let sc=3;
+  if(wind==="無風") sc+=1.2;
+  if(wind==="オフショア") sc+=ws<5?1.2:ws<9?0.5:-0.5;
+  if(wind==="サイド"&&ws>=6) sc-=0.7;
+  if(wind==="オンショア") sc-=ws>=6?2:ws>=4?1.2:0.6;
+  if(ws>=10) sc-=1;
+  if(per!=null) sc+=per>=10?0.8:per>=8?0.4:per<6?-0.8:per<7?-0.3:0;
+  if(swA!=null){if(swA>100) sc-=0.8;else if(swA<=45) sc+=0.3;}
+  if(h!=null){if(h<0.4) sc-=2;else if(h<0.6&&bd!=="ロング") sc-=0.8;
+    const max=lv==="初心者"?1.2:lv==="中級者"?2.2:4;if(h>max) sc-=lv==="初心者"?2:1.2;}
+  sc=Math.max(1,Math.min(5,Math.round(sc)));
+  return {i,h,per,ws,wd,sd,sh,sp:H.sp[i],wg:H.wg[i],wind,size,sc,swA,
+    label:["","厳しい","いまいち","まずまず","良い","ベスト"][sc],col:sc>=4?"var(--ok)":sc===3?"var(--mid)":"var(--bad)"};
+}
+const windWord=(wd,ws,face)=>ws!=null&&ws<2?"無風":wd==null?"—":(a=>a<=60?"オンショア":a<120?"サイド":"オフショア")(ang(wd,face));
+const windCol=w=>w==="オフショア"||w==="無風"?'var(--ok)':w==="オンショア"?'var(--bad)':'var(--sub)';
+
+function tides(H,from,to){
+  const out=[],sl=H.sl;
+  for(let i=Math.max(1,from);i<Math.min(to,sl.length-1);i++){
+    const a=sl[i-1],b=sl[i],c=sl[i+1];if(a==null||b==null||c==null)continue;
+    const hi=b>=a&&b>c,lo=b<=a&&b<c;if(!hi&&!lo)continue;
+    const den=a-2*b+c,off=den?Math.max(-.5,Math.min(.5,(a-c)/(2*den))):0;
+    const t=Math.round((i+off-from)*60);
+    out.push({hi,i,time:`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`});
+  }
+  return out;
+}
+function tideState(H,i,ex){
+  const near=ex.find(e=>Math.abs(e.i-i)<=1);
+  if(near) return near.hi?"満潮前後":"干潮前後";
+  const a=H.sl[i],b=H.sl[i+1]??H.sl[i];if(a==null)return "";
+  return b>=a?"上げ潮":"下げ潮";
+}
+const dayIdx=(fs,d)=>{const s=fs.hours.t.indexOf(fs.days[d].date+"T00:00");return s<0?null:s;};
+function daylight(fs,d){
+  const s=dayIdx(fs,d);if(s==null)return [];
+  const sr=+fs.days[d].sunrise.split(':')[0],ss=+fs.days[d].sunset.split(':')[0];
+  const a=[];for(let h=Math.max(4,sr);h<=Math.min(19,ss);h++) a.push(s+h);return a;
+}
+
+// ---------- 描画 ----------
+function drawDays(){
+  const sp=SPOTS[spot],fs=data.spots[spot],face=faceOf(sp),k=kOf(sp);
+  $('days').innerHTML=fs.days.map((d,n)=>{
+    const J=daylight(fs,n).map(i=>judge(fs.hours,i,face,k));const b=Math.max(1,...J.map(r=>r.sc));
+    const mx=Math.max(0,...J.map(r=>r.h||0));const dt=new Date(d.date+"T12:00");const off=dt.getDay()===0||dt.getDay()===6||holiday(dt);
+    return `<button aria-pressed="${n===day}" data-d="${n}"><span class="dd"${off?' style="color:var(--acc)"':''}>${dt.getMonth()+1}/${dt.getDate()} (${WK[dt.getDay()]})</span>
+      <span class="st" style="color:${b>=4?'var(--ok)':b===3?'var(--mid)':'var(--bad)'}">${"★".repeat(b)}<span style="opacity:.25">${"★".repeat(5-b)}</span></span>
+      <span class="mx">最大 ${mx}m</span></button>`;}).join('');
+}
+
+function drawDay(){
+  const sp=SPOTS[spot],fs=data.spots[spot],H=fs.hours,face=faceOf(sp),k=kOf(sp),D=fs.days[day],s=dayIdx(fs,day);
+  if(s==null){$('day').hidden=true;return;}
+  $('day').hidden=false;
+  const J=daylight(fs,day).map(i=>judge(H,i,face,k));
+  const ex=tides(H,s,s+24);
+  const best=J.reduce((a,r)=>r.sc>a.sc||(r.sc===a.sc&&a.sc>=3&&(r.h||0)>(a.h||0))?r:a,J[0]);
+  const bi=J.indexOf(best);let a=bi,b=bi;while(a>0&&J[a-1].sc===best.sc)a--;while(b<J.length-1&&J[b+1].sc===best.sc)b++;
+  const hr=i=>`${i-s}:00`;
+  // いまの風（今日だけ）
+  const am=amedas?.st[sp.am[0]];
+  if(D.date===ymd(new Date())&&am){
+    const w=windWord(am.wd,am.ws,face);
+    $('now').hidden=false;
+    $('now').innerHTML=`<span class="k">いまの風（アメダス${esc(sp.am[1])} ${esc(amedas.time)} 実測）</span>
+      <b>${am.wd!=null?arrow(am.wd)+' '+dirName(am.wd):'静穏'} ${am.ws}m/s</b><span class="tag" style="background:${windCol(w)}">${w}</span>${am.ta!=null?`<span class="k">気温 ${am.ta}℃</span>`:''}`;
+  } else $('now').hidden=true;
+  const cr=crowd(sp,D.date,best.i-s,best.sc);
+  $('best').innerHTML=`<div class="big">${"★".repeat(best.sc)}</div>
+    <div><div class="k">${esc(sp.name)}で入るなら</div><div class="v">${a===b?hr(J[a].i):hr(J[a].i)+'〜'+hr(J[b].i)}　${esc(best.size)}・${esc(best.wind)}</div></div>
+    <div class="k" style="grid-column:1/-1">${esc(best.label)}　波 ${best.h}m・${best.per}秒　うねり ${best.sd!=null?dirName(best.sd):'—'} ${best.sh??'—'}m　風 ${best.wd!=null?dirName(best.wd):'—'} ${best.ws}m/s　混雑予想：${cr[0]}${k!==1?'　（波高は沖の予報×'+k+'で補正）':''}</div>`;
+  const all=Array.from({length:24},(_,h)=>s+h);
+  const ta=all.map(i=>H.ta[i]).filter(v=>v!=null),sst=all.map(i=>H.sst[i]).filter(v=>v!=null);
+  const F=[["海水温",sst.length?`${(sst.reduce((x,y)=>x+y,0)/sst.length).toFixed(1)}℃`:"—"],
+    ["気温",ta.length?`${Math.round(Math.min(...ta))}〜${Math.round(Math.max(...ta))}℃`:"—"],
+    ["天気（昼）",wx(H.wc[s+12])],
+    ["満潮",ex.filter(e=>e.hi).map(e=>e.time).join(' / ')||"—"],
+    ["干潮",ex.filter(e=>!e.hi).map(e=>e.time).join(' / ')||"—"],
+    ["日の出／日の入",`${D.sunrise}／${D.sunset}`]];
+  $('facts').innerHTML=F.map(([x,v])=>`<div><span>${x}</span><b>${esc(v)}</b></div>`).join('');
+  const maxH=Math.max(1.5,...J.map(r=>r.h||0));
+  $('rows').innerHTML=J.map((r,n)=>{const c=crowd(sp,D.date,r.i-s,r.sc);return `<div class="r${n>=a&&n<=b?' top':''}">
+    <span class="t">${hr(r.i)}</span>
+    <div class="bar"><i style="width:${r.h?Math.max(4,r.h/maxH*100):0}%;background:${r.col}"></i><b>${r.h??'—'}m ${esc(r.size)}・${r.per??'—'}秒</b></div>
+    <span class="s" style="color:${r.col}">${"★".repeat(r.sc)}<span style="opacity:.25">${"★".repeat(5-r.sc)}</span></span>
+    <span class="w">
+      <span>うねり ${r.sd!=null?arrow(r.sd)+dirName(r.sd):'—'} ${r.sh??'—'}m ${r.sp??'—'}秒</span>
+      <span>風 ${r.wd!=null?arrow(r.wd)+dirName(r.wd):'—'} ${r.ws??'—'}m/s${r.wg!=null?`（最大${r.wg}）`:''}
+        <span class="tag" style="background:${windCol(r.wind)}">${esc(r.wind)}</span></span>
+      <span>${esc(tideState(H,r.i,ex))}</span>
+      <span class="crowd" style="color:${c[1]}">${c[0]}</span>
+    </span></div>`;}).join('');
+  $('cmt').textContent=comment(J,best,a,b,hr,sp,D);
+}
+
+function comment(J,best,a,b,hr,sp,D){
+  const lv=$('lv').value,bd=$('bd').value;
+  let s=`狙い目は${a===b?hr(J[a].i):hr(J[a].i)+'〜'+hr(J[b].i)}ごろ。${best.size}サイズ・周期${best.per}秒で、風は${best.wind}です。`;
+  if(best.sc>=4) s+="\nコンディションは良さそう。この時間を狙って入るのがおすすめです。";
+  else if(best.sc===3) s+="\n入れなくはないけれど、風か波質に難あり。期待しすぎず短めに。";
+  else s+="\n全体に厳しめ。様子見がおすすめです。";
+  if(best.swA!=null&&best.swA>100) s+="\nうねりの向きがビーチに入りにくい向きです。沖の数値より小さい可能性があります。";
+  if(J.some(r=>r.wind==="オンショア"&&r.ws>=5)) s+="\n強めのオンショアの時間帯は面が乱れやすいので避けましょう。";
+  const mornCrowd=crowd(sp,D.date,7,best.sc)[0];
+  if(mornCrowd==="混みそう") s+="\n朝は混みそうです。早い時間に入るか、昼前後のすいた時間を狙うのも手です。";
+  const sst=J.map(r=>data.spots[spot].hours.sst[r.i]).filter(v=>v!=null)[0];
+  if(sst!=null) s+=`\n水温${sst}℃：${sst<12?"5mmセミドライ＋ブーツ・グローブ":sst<15?"5mmか5/3mmのセミドライ、ブーツがあると安心":sst<18?"3mmフルスーツかセミドライ":sst<22?"3mmフルスーツ":sst<25?"スプリングかタッパー":"海パン・ラッシュガードでOK"}が目安。`;
+  if(bd==="ロング"&&(best.h||0)<0.8) s+="\nロングなら小波でも楽しめるサイズです。";
+  if(lv==="初心者"&&J.some(r=>(r.h||0)>=1.3)) s+="\n初心者には大きい時間帯があります。無理はしないでください。";
+  return s;
+}
+
+function draw(){
+  $('spots').innerHTML=SPOTS.map((s,n)=>`<button aria-pressed="${n===spot}" data-s="${n}">${esc(s.name)}</button>`).join('');
+  const sp=SPOTS[spot],f=faceOf(sp),kc=kOf(sp);
+  $('face').innerHTML=Array.from({length:16},(_,n)=>n*22.5).map(v=>`<option value="${v}">${DIRS[v/22.5]}向き</option>`).join('');
+  if(![...$('face').options].some(o=>+o.value===f)) $('face').insertAdjacentHTML('beforeend',`<option value="${f}">${dirName(f)}向き（${f}°）</option>`);
+  $('face').value=String(f);
+  const kv=[];for(let x=30;x<=150;x+=5)kv.push(x/100);if(!kv.includes(kc))kv.push(kc);kv.sort((p,q)=>p-q);
+  $('kk').innerHTML=kv.map(v=>`<option value="${v}">×${v}${v===1?'（補正なし）':v<1?'（沖より小さめ）':'（沖より大きめ）'}</option>`).join('');
+  $('kk').value=String(kc);
+  if(data){drawDays();drawDay();}
+}
+
+$('spots').onclick=e=>{const b=e.target.closest('button');if(!b)return;spot=+b.dataset.s;saveSet();draw();};
+$('days').onclick=e=>{const b=e.target.closest('button');if(!b)return;day=+b.dataset.d;drawDays();drawDay();};
+$('days').addEventListener('keydown',e=>{if(!data||!/Arrow(Left|Right)/.test(e.key))return;const n=data.spots[spot].days.length;
+  day=(day+(e.key==="ArrowRight"?1:n-1))%n;drawDays();drawDay();$('days').children[day]?.focus();});
+["lv","bd","face","kk"].forEach(id=>$(id).addEventListener('change',()=>{saveSet();if(data){drawDays();drawDay();}}));
+
+function pickToday(){const td=ymd(new Date()),i=data.spots[spot].days.findIndex(x=>x.date>=td);return Math.max(0,i);}
+function stamp(){
+  const d=new Date(data.at),p=n=>String(n).padStart(2,'0');
+  $('upd').textContent=`予報 ${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())} 取得`+(amedas?`・実測風 ${amedas.time}`:'');
+}
+async function refresh(force){
+  const btn=$('reload');btn.disabled=true;btn.textContent="取得中…";
+  try{
+    const [f,a]=await Promise.allSettled([loadForecast(),loadAmedas()]);
+    if(f.status==="fulfilled"){data=f.value;try{localStorage.setItem('surf-web-data',JSON.stringify(data));}catch{}}
+    else if(!data) throw f.reason;
+    if(a.status==="fulfilled") amedas=a.value;
+    $('msg').hidden=f.status==="fulfilled";
+    if(f.status!=="fulfilled"){$('msg').textContent="最新の予報を取得できなかったため、前回の予報を表示しています。";}
+    if(force||!$('days').children.length) day=pickToday();
+    stamp();draw();
+  }catch(e){
+    $('upd').textContent="予報を取得できませんでした。電波のよい場所で「最新にする」を押してください。";
+  }
+  btn.disabled=false;btn.textContent="最新にする";
+}
+$('reload').onclick=()=>refresh(false);
+
+// 起動：前回のデータをすぐ表示してから最新を取りに行く
+const st=settings();if(st.lv)$('lv').value=st.lv;if(st.bd)$('bd').value=st.bd;
+spot=Math.min(st.spot??0,SPOTS.length-1);
+try{const c=JSON.parse(localStorage.getItem('surf-web-data')||'null');if(c?.spots?.length===SPOTS.length){data=c;day=pickToday();stamp();}}catch{}
+draw();
+refresh(true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&data&&Date.now()-data.at>30*60*1000)refresh(false);});
+}
+</script>
+</body>
+</html>
