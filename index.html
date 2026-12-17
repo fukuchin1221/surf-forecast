@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
@@ -74,6 +75,15 @@ select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9p
 #cmt{white-space:pre-wrap;margin:0}
 .note{font-size:13px;color:var(--sub)}
 #msg{padding:16px 0;margin:0}
+.mh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.mh h2{margin:0}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+#map{height:min(420px,70vh);border-radius:12px;border:1px solid var(--line);background:#dfeef5}
+.hr{display:flex;align-items:center;gap:12px;margin:12px 0 4px}.hr label{margin:0;white-space:nowrap;font-size:15px;color:var(--ink)}
+.hr input{flex:1;accent-color:var(--acc);min-height:44px}
+.lg{display:inline-block;width:18px;height:5px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.pin{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px #0006;color:#fff;font:700 14px/28px system-ui;text-align:center;position:relative}
+.pin svg{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;overflow:visible;pointer-events:none}
+.leaflet-div-icon{background:none;border:0}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
 </style>
 </head>
@@ -93,6 +103,13 @@ select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9p
     <div class="now" id="now" hidden></div>
     <div class="best" id="best"></div>
     <div class="facts" id="facts"></div>
+    <div class="card">
+      <div class="mh"><h2>地図で見る</h2><button class="ghost" id="allBtn">全ポイント</button></div>
+      <div id="map" role="img" aria-label="ポイントごとの波・うねり・風の向きの地図"></div>
+      <div class="hr"><label for="hs">時刻 <b id="hsl"></b></label><input type="range" id="hs" min="0" max="0" step="1"></div>
+      <div class="legend"><span><i class="lg" style="background:#ff7a2f"></i>風</span><span><i class="lg" style="background:#1f6fd1"></i>うねり</span><span><i class="lg" style="background:#0bb39f"></i>波（全体）</span><span>点線＝ビーチの向き（海側）</span><span>矢印はどちらへ進むか</span><span>ほかのポイントの丸＝★の数と風</span></div>
+      <p class="note" id="mapInfo" style="margin:4px 0 0"></p>
+    </div>
     <div class="card">
       <h2>1時間ごとの予報</h2>
       <div class="legend"><span>棒の長さ＝波高</span><span>色・★＝判定</span><span>矢印＝風・うねりの進む向き</span><span>混雑は予想</span></div>
@@ -117,19 +134,20 @@ select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9p
   <p class="note">波・うねり・風・水温の予報は気象モデル（<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>、CC BY 4.0）の沖の値で、いまの風は<a href="https://www.jma.go.jp/bosai/amedas/" target="_blank" rel="noopener">気象庁アメダス</a>の実測です。混雑は曜日・祝日・時間帯・波の良さ・ポイントの人気からの予想で、実際の人数ではありません。判定は数値からの目安です。離岸流・高波・天候など安全に関わることは、必ず現地の状況と公的な情報で確かめてください。</p>
 </div></main>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 {
 const $=id=>document.getElementById(id);
-// face=ビーチが向く方角(海の方向) k=波高の補正 am=最寄りのアメダス pop=人気(1〜3)
+// bl=波打ち際の位置 face=ビーチが向く方角(海の方向)。2026-12 国土地理院の標高から海岸線を測って決めた k=波高の補正 am=最寄りのアメダス pop=人気(1〜3)
 const SPOTS=[
-  {id:"iioka",name:"飯岡・マンション下",face:150,k:0.6,lat:35.68,lon:140.72,am:["45148","銚子"],pop:2},
-  {id:"byobu",name:"銚子・屏風ヶ浦",face:160,k:1,lat:35.69,lon:140.78,am:["45148","銚子"],pop:1},
-  {id:"hirai",name:"鹿嶋・平井",face:105,k:1,lat:35.97,lon:140.72,am:["40406","鹿嶋"],pop:2},
-  {id:"topsante",name:"トップサンテ下",face:100,k:1,lat:36.10,lon:140.70,am:["40311","鉾田"],pop:2},
-  {id:"yoshizaki",name:"匝瑳・吉崎",face:145,k:1,lat:35.64,lon:140.62,am:["45181","横芝光"],pop:2},
-  {id:"maruki",name:"鴨川・マルキ",face:135,k:1,lat:35.10,lon:140.13,am:["45361","鴨川"],pop:3},
-  {id:"hasaki",name:"波崎・正面",face:110,k:0.65,lat:35.74,lon:140.86,am:["45148","銚子"],pop:2},
-  {id:"oarai",name:"大洗",face:100,k:1,lat:36.30,lon:140.60,am:["40201","水戸"],pop:2},
+  {id:"iioka",bl:[35.7021,140.7118],name:"飯岡・マンション下",face:155,k:0.6,lat:35.68,lon:140.72,am:["45148","銚子"],pop:2},
+  {id:"byobu",bl:[35.7076,140.7933],name:"銚子・屏風ヶ浦",face:161,k:1,lat:35.69,lon:140.78,am:["45148","銚子"],pop:1},
+  {id:"hirai",bl:[35.9607,140.6869],name:"鹿嶋・平井",face:63,k:1,lat:35.97,lon:140.72,am:["40406","鹿嶋"],pop:2},
+  {id:"topsante",bl:[36.1343,140.5889],name:"トップサンテ下",face:73,k:1,lat:36.10,lon:140.70,am:["40311","鉾田"],pop:2},
+  {id:"yoshizaki",bl:[35.6579,140.6022],name:"匝瑳・吉崎",face:139,k:1,lat:35.64,lon:140.62,am:["45181","横芝光"],pop:2},
+  {id:"maruki",bl:[35.1023,140.1056],name:"鴨川・マルキ",face:108,k:1,lat:35.10,lon:140.13,am:["45361","鴨川"],pop:3},
+  {id:"hasaki",bl:[35.7629,140.8242],name:"波崎・正面",face:50,k:0.65,lat:35.74,lon:140.86,am:["45148","銚子"],pop:2},
+  {id:"oarai",bl:[36.2989,140.5679],name:"大洗",face:100,k:1,lat:36.30,lon:140.60,am:["40201","水戸"],pop:2},
 ];
 const DIRS=["北","北北東","北東","東北東","東","東南東","南東","南南東","南","南南西","南西","西南西","西","西北西","北西","北北西"];
 const norm=d=>((d%360)+360)%360;
@@ -140,7 +158,7 @@ const WK="日月火水木金土";
 const arrow=d=>`<svg viewBox="0 0 20 20" style="transform:rotate(${norm(d)}deg)" aria-hidden="true"><path d="M10 2v15M5 12l5 5 5-5"/></svg>`;
 const wx=c=>c==null?"—":c===0?"快晴":c<=2?"晴れ":c===3?"くもり":c<=48?"霧":c<=57?"霧雨":c<=67?"雨":c<=77?"雪":c<=82?"にわか雨":c<=86?"にわか雪":"雷雨";
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-let data=null,amedas=null,spot=0,day=0;
+let data=null,amedas=null,spot=0,day=0,map=null,layer=null,hsel=null,curJ=[],curS=0;
 
 // ---------- 設定（このブラウザに保存） ----------
 function settings(){try{return JSON.parse(localStorage.getItem('surf-web')||'{}');}catch{return {};}}
@@ -310,7 +328,53 @@ function drawDay(){
       <span class="crowd" style="color:${c[1]}">${c[0]}</span>
     </span></div>`;}).join('');
   $('cmt').textContent=comment(J,best,a,b,hr,sp,D);
+  curJ=J;curS=s;
+  if(hsel==null||hsel>=J.length) hsel=bi;
+  $('hs').max=J.length-1;$('hs').value=hsel;
+  initMap();drawMap();
 }
+
+// ---------- 地図 ----------
+function initMap(){
+  if(map||!window.L) return;
+  map=L.map('map',{scrollWheelZoom:false});
+  L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:18,
+    attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.setView(SPOTS[spot].bl,11);
+}
+const arr=(from,col,off,len)=>from==null?'':`<g transform="rotate(${from})"><g transform="translate(${off},0)">
+  <line x1="0" y1="${-len}" x2="0" y2="${len-14}" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+  <path d="M-15 ${len-20} L0 ${len+6} L15 ${len-20}Z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+  <line x1="0" y1="${-len}" x2="0" y2="${len-14}" stroke="${col}" stroke-width="6" stroke-linecap="round"/>
+  <path d="M-13 ${len-20} L0 ${len+4} L13 ${len-20}Z" fill="${col}"/></g></g>`;
+function drawMap(){
+  if(!map||!curJ.length) return;
+  const idx=curJ[hsel].i,h=idx-curS;
+  $('hsl').textContent=`${h}:00`;
+  layer.clearLayers();
+  SPOTS.forEach((sp,n)=>{
+    const fs=data.spots[n],H=fs.hours,face=faceOf(sp),r=judge(H,idx,face,kOf(sp));
+    if(n===spot){
+      const html=`<svg viewBox="-110 -110 220 220" width="220" height="220" style="overflow:visible">
+        <line x1="0" y1="0" x2="0" y2="-70" transform="rotate(${face})" stroke="#0b4f6c" stroke-width="4" stroke-dasharray="7 6"/>
+        ${arr(H.d[idx],'#0bb39f',-18,80)}${arr(H.sd[idx],'#1f6fd1',0,80)}${arr(r.wd,'#ff7a2f',18,80)}
+        <circle r="11" fill="${r.col.includes('ok')?'#128a5e':r.col.includes('mid')?'#c47f00':'#c63b30'}" stroke="#fff" stroke-width="4"/></svg>`;
+      L.marker(sp.bl,{icon:L.divIcon({html,className:'',iconSize:[220,220],iconAnchor:[110,110]}),interactive:false,zIndexOffset:1000}).addTo(layer);
+    }else{
+      const c=r.sc>=4?'#128a5e':r.sc===3?'#c47f00':'#c63b30';
+      const w=r.wd==null?'':`<svg viewBox="-23 -23 46 46"><g transform="rotate(${r.wd})"><path d="M0 -21 L0 12" stroke="#ff7a2f" stroke-width="3"/><path d="M-5 9 L0 20 L5 9Z" fill="#ff7a2f"/></g></svg>`;
+      const m=L.marker(sp.bl,{icon:L.divIcon({html:`<div class="pin" style="background:${c}">${r.sc}${w}</div>`,className:'',iconSize:[34,34],iconAnchor:[17,17]}),title:sp.name,keyboard:true});
+      m.on('click',()=>{spot=n;hsel=null;saveSet();draw();map.flyTo(sp.bl,11,{duration:.6});});
+      m.bindTooltip(`${sp.name}　★${r.sc}`,{direction:'top',offset:[0,-16]});
+      m.addTo(layer);
+    }
+  });
+  const sp=SPOTS[spot],H=data.spots[spot].hours,r=judge(H,idx,faceOf(sp),kOf(sp));
+  $('mapInfo').textContent=`${h}:00 ${sp.name}　波 ${r.h??'—'}m（${H.d[idx]!=null?dirName(H.d[idx])+'から':'—'}）　うねり ${r.sd!=null?dirName(r.sd)+'から':'—'} ${r.sh??'—'}m・${r.sp??'—'}秒　風 ${r.wd!=null?dirName(r.wd)+'から':'—'} ${r.ws??'—'}m/s（${r.wind}）　★${r.sc}`;
+}
+$('hs').addEventListener('input',e=>{hsel=+e.target.value;drawMap();});
+$('allBtn').onclick=()=>{if(map)map.flyToBounds(SPOTS.map(x=>x.bl),{padding:[30,30],duration:.6});};
 
 function comment(J,best,a,b,hr,sp,D){
   const lv=$('lv').value,bd=$('bd').value;
@@ -341,8 +405,8 @@ function draw(){
   if(data){drawDays();drawDay();}
 }
 
-$('spots').onclick=e=>{const b=e.target.closest('button');if(!b)return;spot=+b.dataset.s;saveSet();draw();};
-$('days').onclick=e=>{const b=e.target.closest('button');if(!b)return;day=+b.dataset.d;drawDays();drawDay();};
+$('spots').onclick=e=>{const b=e.target.closest('button');if(!b)return;spot=+b.dataset.s;hsel=null;saveSet();draw();map?.flyTo(SPOTS[spot].bl,11,{duration:.6});};
+$('days').onclick=e=>{const b=e.target.closest('button');if(!b)return;day=+b.dataset.d;hsel=null;drawDays();drawDay();};
 $('days').addEventListener('keydown',e=>{if(!data||!/Arrow(Left|Right)/.test(e.key))return;const n=data.spots[spot].days.length;
   day=(day+(e.key==="ArrowRight"?1:n-1))%n;drawDays();drawDay();$('days').children[day]?.focus();});
 ["lv","bd","face","kk"].forEach(id=>$(id).addEventListener('change',()=>{saveSet();if(data){drawDays();drawDay();}}));
