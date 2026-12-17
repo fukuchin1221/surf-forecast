@@ -84,6 +84,12 @@ select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9p
 .pin{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px #0006;color:#fff;font:700 14px/28px system-ui;text-align:center;position:relative}
 .pin svg{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;overflow:visible;pointer-events:none}
 .leaflet-div-icon{background:none;border:0}
+.logs{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.logs li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;border-top:1px solid var(--line);padding-top:6px}
+.logs button{min-height:36px;padding:4px 12px;font-size:13px}
+.lrn{background:var(--foam);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pri{background:var(--acc);color:#fff}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
 </style>
 </head>
@@ -118,6 +124,20 @@ select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9p
     <div class="card">
       <h2>コメント</h2>
       <p id="cmt"></p>
+    </div>
+    <div class="card">
+      <h2>実際の波を記録</h2>
+      <p class="note" style="margin-top:0">海に行ったら、実際どうだったかを記録してください。記録がたまるほど、このポイントの波の大きさと点数を自動で補正します（記録はこのスマホの中だけに保存）。</p>
+      <p class="lrn" id="lrn"></p>
+      <div class="set">
+        <div><label for="lgD">日</label><select id="lgD"><option value="0">今日</option><option value="-1">昨日</option></select></div>
+        <div><label for="lgH">入った時刻</label><select id="lgH"></select></div>
+        <div><label for="lgS">実際の良さ</label><select id="lgS"><option value="1">★1 厳しい</option><option value="2">★2 いまいち</option><option value="3" selected>★3 まずまず</option><option value="4">★4 良い</option><option value="5">★5 ベスト</option></select></div>
+        <div><label for="lgZ">実際のサイズ</label><select id="lgZ"><option value="">わからない</option></select></div>
+      </div>
+      <div class="btns"><button class="pri" id="lgAdd">記録する</button><button class="ghost" id="lgExp">記録を書き出す</button><button class="ghost" id="lgImp">記録を読み込む</button></div>
+      <p class="note" id="lgMsg" hidden></p>
+      <ul class="logs" id="logs"></ul>
     </div>
   </section>
 
@@ -168,6 +188,24 @@ function saveSet(){const s=settings(),id=SPOTS[spot].id;s.lv=$('lv').value;s.bd=
 const faceOf=sp=>settings().face?.[sp.id]??sp.face;
 const kOf=sp=>settings().k?.[sp.id]??sp.k;
 
+// ---------- 実際の波の記録から学ぶ ----------
+const SIZES=[["フラット",0.3],["ひざ",0.5],["もも",0.7],["腰",0.95],["腹",1.25],["胸",1.55],["肩",1.85],["頭",2.3],["頭オーバー",2.9]];
+const SNAP=["h","p","sp","sh","ww","sd","wd","ws","wg"];
+function logs(){try{return JSON.parse(localStorage.getItem('surf-web-log')||'[]');}catch{return [];}}
+function putLogs(a){try{localStorage.setItem('surf-web-log',JSON.stringify(a));}catch{}}
+// 直近20件から、波高の倍率(kf)と★のずれ(off)を出す。件数が少ないうちは控えめに効かせる
+function learn(sp){
+  const L=logs().filter(r=>r.id===sp.id).slice(-20),k0=kOf(sp),face=faceOf(sp);
+  const zs=L.filter(r=>r.size&&r.s.h>0).map(r=>Math.log(SIZES.find(x=>x[0]===r.size)[1]/(r.s.h*k0)));
+  const kf=Math.min(1.8,Math.max(0.4,Math.exp(zs.reduce((a,b)=>a+b,0)/(zs.length+1))));
+  const ds=L.map(r=>{const H={};SNAP.forEach(x=>H[x]=[r.s[x]]);return r.star-judge(H,0,face,k0*kf).cont;});
+  const off=Math.min(1.5,Math.max(-1.5,ds.reduce((a,b)=>a+b,0)/(ds.length+1.5)));
+  return {kf,off,n:L.length,nz:zs.length};
+}
+const LRN={};const lrnOf=sp=>LRN[sp.id]??=learn(sp);
+const effK=sp=>Math.round(kOf(sp)*lrnOf(sp).kf*100)/100;
+const offOf=sp=>lrnOf(sp).off;
+
 // ---------- データ取得 ----------
 const MARINE=["wave_height","wave_period","wave_direction","swell_wave_height","swell_wave_period","swell_wave_direction","wind_wave_height","sea_surface_temperature","sea_level_height_msl"];
 const WEATHER=["wind_speed_10m","wind_direction_10m","wind_gusts_10m","temperature_2m","weather_code"];
@@ -175,7 +213,7 @@ const KEY={wave_height:"h",wave_period:"p",wave_direction:"d",swell_wave_height:
 const DIG={sl:2,d:0,sd:0,wd:0,wc:0};
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json();}
 async function loadForecast(){
-  const loc=`latitude=${SPOTS.map(s=>s.lat)}&longitude=${SPOTS.map(s=>s.lon)}&timezone=Asia%2FTokyo&forecast_days=7`;
+  const loc=`latitude=${SPOTS.map(s=>s.lat)}&longitude=${SPOTS.map(s=>s.lon)}&timezone=Asia%2FTokyo&forecast_days=7&past_days=1`;
   const [m,w]=await Promise.all([
     getJSON(`https://marine-api.open-meteo.com/v1/marine?${loc}&hourly=${MARINE}`),
     getJSON(`https://api.open-meteo.com/v1/forecast?${loc}&hourly=${WEATHER}&daily=sunrise,sunset&wind_speed_unit=ms`)]);
@@ -186,7 +224,8 @@ async function loadForecast(){
       if(k==="time")continue;const key=KEY[k],dg=DIG[key]??1,f=10**dg;
       H[key]=v.slice(0,t.length).map(x=>x==null?null:Math.round(x*f)/f);}
     const dl=W[n].daily;
-    return {id:s.id,hours:H,days:dl.time.map((d,i)=>({date:d,sunrise:dl.sunrise[i].slice(-5),sunset:dl.sunset[i].slice(-5)}))};
+    const td=ymd(new Date());
+    return {id:s.id,hours:H,days:dl.time.map((d,i)=>({date:d,sunrise:dl.sunrise[i].slice(-5),sunset:dl.sunset[i].slice(-5)})).filter(x=>x.date>=td)};
   })};
 }
 async function loadAmedas(){
@@ -223,7 +262,12 @@ function crowd(sp,date,hr,sc){
 }
 
 // ---------- 判定 ----------
-function judge(H,i,face,k){
+const lerp=(x,pts)=>{if(x<=pts[0][0])return pts[0][1];for(let n=1;n<pts.length;n++)if(x<=pts[n][0]){const[a,b]=pts[n-1],[c,d]=pts[n];return b+(d-b)*(x-a)/(c-a);}return pts.at(-1)[1];};
+// レベルごとの波高（m）：これ未満は厳しい／ここから理想／ここまで理想／これ以上は厳しい
+const RANGE={初心者:[0.3,0.5,1.0,1.5],中級者:[0.4,0.8,1.8,2.6],上級者:[0.6,1.2,2.8,4]};
+// 1日の点数：2時間続けて出せる点数の最高（1時間だけ良い日を高く見せない）
+const dayScore=J=>J.length<2?(J[0]?.sc??1):Math.max(1,...J.slice(1).map((r,n)=>Math.min(r.sc,J[n].sc)));
+function judge(H,i,face,k,off=0){
   const K=v=>v==null?null:Math.round(v*k*10)/10;
   const h=K(H.h[i]),sh=K(H.sh[i]),ws=H.ws[i],wd=H.wd[i],sd=H.sd[i];
   const per=(H.sh[i]!=null&&H.ww[i]!=null&&H.sh[i]>=H.ww[i])?Math.max(H.sp[i]??0,H.p[i]??0):H.p[i];
@@ -233,18 +277,26 @@ function judge(H,i,face,k){
   else if(wd!=null){const a=ang(wd,face);wind=a<=60?"オンショア":a<120?"サイド":"オフショア";}
   const swA=sd!=null?ang(sd,face):null;
   const size=h==null?"不明":h<0.4?"フラット":h<0.6?"ひざ":h<0.8?"もも":h<1.1?"腰":h<1.4?"腹":h<1.7?"胸":h<2.0?"肩":h<2.6?"頭":"頭オーバー";
-  let sc=3;
-  if(wind==="無風") sc+=1.2;
-  if(wind==="オフショア") sc+=ws<5?1.2:ws<9?0.5:-0.5;
-  if(wind==="サイド"&&ws>=6) sc-=0.7;
-  if(wind==="オンショア") sc-=ws>=6?2:ws>=4?1.2:0.6;
-  if(ws>=10) sc-=1;
-  if(per!=null) sc+=per>=10?0.8:per>=8?0.4:per<6?-0.8:per<7?-0.3:0;
-  if(swA!=null){if(swA>100) sc-=0.8;else if(swA<=45) sc+=0.3;}
-  if(h!=null){if(h<0.4) sc-=2;else if(h<0.6&&bd!=="ロング") sc-=0.8;
-    const max=lv==="初心者"?1.2:lv==="中級者"?2.2:4;if(h>max) sc-=lv==="初心者"?2:1.2;}
-  sc=Math.max(1,Math.min(5,Math.round(sc)));
-  return {i,h,per,ws,wd,sd,sh,sp:H.sp[i],wg:H.wg[i],wind,size,sc,swA,
+  // サイズ・周期・風・うねりの向きをそれぞれ0〜1で採点して掛け合わせる（どれか1つ悪ければ点は伸びない）
+  let [lo,i1,i2,hi]=RANGE[lv];if(bd==="ロング"){lo-=0.15;i1-=0.3;}else if(bd!=="ショート"){i1-=0.15;}
+  const fs=h==null?0.5:h<lo?lerp(h,[[lo*0.5,0],[lo,0.3]]):h<i1?lerp(h,[[lo,0.3],[i1,1]]):h<=i2?1:lerp(h,[[i2,1],[hi,0.45],[hi*1.3,0.1]]);
+  const fp=per==null?0.6:lerp(per,[[5,0.3],[6,0.45],[7,0.58],[8,0.72],[9,0.84],[10,0.93],[12,1]]);
+  let fw=0.6;
+  if(ws!=null){const a=wd==null?180:ang(wd,face);
+    if(ws<2) fw=1;
+    else if(a>=120) fw=lerp(ws,[[2,1],[4,1],[6,0.85],[8,0.6],[10,0.4],[13,0.2]]);
+    else if(a>60) fw=lerp(ws,[[2,0.9],[3,0.8],[5,0.6],[7,0.4],[10,0.25]]);
+    else fw=lerp(ws,[[2,0.8],[3,0.65],[5,0.4],[7,0.25],[10,0.12]]);
+    if(H.wg[i]!=null&&H.wg[i]-ws>=6) fw*=0.9;}
+  let fd=swA==null?0.8:lerp(swA,[[40,1],[70,0.85],[100,0.6],[130,0.35],[180,0.25]]);
+  if(H.ww[i]!=null&&H.sh[i]!=null&&H.ww[i]>H.sh[i]*1.2) fd*=0.85; // 風波が主体＝まとまりにくい
+  const v=fs*fp*fw*fd;
+  // 0〜1の値を★の連続値に（0.2→1.5, 0.38→2.5, 0.6→3.5, 0.8→4.5）し、記録から学んだ補正を足す
+  const cont=lerp(v,[[0,0.5],[0.2,1.5],[0.38,2.5],[0.6,3.5],[0.8,4.5],[1,5.5]]);
+  const sc=Math.max(1,Math.min(5,Math.round(cont+off)));
+  // 点を下げている一番の理由
+  const why=[[fs,h!=null&&h<i1?"波が小さい":"波が大きすぎる"],[fp,`周期が短い（${per}秒）`],[fw,`風（${wind}${ws??''}m/s）`],[fd,"うねりの向きが入りにくい・風波が主体"]].filter(x=>x[0]<0.8).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+  return {i,h,per,ws,wd,sd,sh,sp:H.sp[i],wg:H.wg[i],wind,size,sc,swA,v,cont,why:why.slice(0,2).join("、"),
     label:["","厳しい","いまいち","まずまず","良い","ベスト"][sc],col:sc>=4?"var(--ok)":sc===3?"var(--mid)":"var(--bad)"};
 }
 const windWord=(wd,ws,face)=>ws!=null&&ws<2?"無風":wd==null?"—":(a=>a<=60?"オンショア":a<120?"サイド":"オフショア")(ang(wd,face));
@@ -276,9 +328,9 @@ function daylight(fs,d){
 
 // ---------- 描画 ----------
 function drawDays(){
-  const sp=SPOTS[spot],fs=data.spots[spot],face=faceOf(sp),k=kOf(sp);
+  const sp=SPOTS[spot],fs=data.spots[spot],face=faceOf(sp),k=effK(sp),o=offOf(sp);
   $('days').innerHTML=fs.days.map((d,n)=>{
-    const J=daylight(fs,n).map(i=>judge(fs.hours,i,face,k));const b=Math.max(1,...J.map(r=>r.sc));
+    const J=daylight(fs,n).map(i=>judge(fs.hours,i,face,k,o));const b=dayScore(J);
     const mx=Math.max(0,...J.map(r=>r.h||0));const dt=new Date(d.date+"T12:00");const off=dt.getDay()===0||dt.getDay()===6||holiday(dt);
     return `<button aria-pressed="${n===day}" data-d="${n}"><span class="dd"${off?' style="color:var(--acc)"':''}>${dt.getMonth()+1}/${dt.getDate()} (${WK[dt.getDay()]})</span>
       <span class="st" style="color:${b>=4?'var(--ok)':b===3?'var(--mid)':'var(--bad)'}">${"★".repeat(b)}<span style="opacity:.25">${"★".repeat(5-b)}</span></span>
@@ -286,12 +338,12 @@ function drawDays(){
 }
 
 function drawDay(){
-  const sp=SPOTS[spot],fs=data.spots[spot],H=fs.hours,face=faceOf(sp),k=kOf(sp),D=fs.days[day],s=dayIdx(fs,day);
+  const sp=SPOTS[spot],fs=data.spots[spot],H=fs.hours,face=faceOf(sp),k=effK(sp),o=offOf(sp),D=fs.days[day],s=dayIdx(fs,day);
   if(s==null){$('day').hidden=true;return;}
   $('day').hidden=false;
-  const J=daylight(fs,day).map(i=>judge(H,i,face,k));
+  const J=daylight(fs,day).map(i=>judge(H,i,face,k,o));
   const ex=tides(H,s,s+24);
-  const best=J.reduce((a,r)=>r.sc>a.sc||(r.sc===a.sc&&a.sc>=3&&(r.h||0)>(a.h||0))?r:a,J[0]);
+  const best=J.reduce((a,r)=>r.v>a.v?r:a,J[0]);
   const bi=J.indexOf(best);let a=bi,b=bi;while(a>0&&J[a-1].sc===best.sc)a--;while(b<J.length-1&&J[b+1].sc===best.sc)b++;
   const hr=i=>`${i-s}:00`;
   // いまの風（今日だけ）
@@ -305,7 +357,7 @@ function drawDay(){
   const cr=crowd(sp,D.date,best.i-s,best.sc);
   $('best').innerHTML=`<div class="big">${"★".repeat(best.sc)}</div>
     <div><div class="k">${esc(sp.name)}で入るなら</div><div class="v">${a===b?hr(J[a].i):hr(J[a].i)+'〜'+hr(J[b].i)}　${esc(best.size)}・${esc(best.wind)}</div></div>
-    <div class="k" style="grid-column:1/-1">${esc(best.label)}　波 ${best.h}m・${best.per}秒　うねり ${best.sd!=null?dirName(best.sd):'—'} ${best.sh??'—'}m　風 ${best.wd!=null?dirName(best.wd):'—'} ${best.ws}m/s　混雑予想：${cr[0]}${k!==1?'　（波高は沖の予報×'+k+'で補正）':''}</div>`;
+    <div class="k" style="grid-column:1/-1">${esc(best.label)}　波 ${best.h}m・${best.per}秒　うねり ${best.sd!=null?dirName(best.sd):'—'} ${best.sh??'—'}m　風 ${best.wd!=null?dirName(best.wd):'—'} ${best.ws}m/s　混雑予想：${cr[0]}${k!==1?'　（波高は沖の予報×'+k+'で補正）':''}${Math.abs(o)>=0.1?'　（記録から★を'+(o>0?'+':'')+o.toFixed(1)+'補正）':''}</div>`;
   const all=Array.from({length:24},(_,h)=>s+h);
   const ta=all.map(i=>H.ta[i]).filter(v=>v!=null),sst=all.map(i=>H.sst[i]).filter(v=>v!=null);
   const F=[["海水温",sst.length?`${(sst.reduce((x,y)=>x+y,0)/sst.length).toFixed(1)}℃`:"—"],
@@ -354,7 +406,7 @@ function drawMap(){
   $('hsl').textContent=`${h}:00`;
   layer.clearLayers();
   SPOTS.forEach((sp,n)=>{
-    const fs=data.spots[n],H=fs.hours,face=faceOf(sp),r=judge(H,idx,face,kOf(sp));
+    const fs=data.spots[n],H=fs.hours,face=faceOf(sp),r=judge(H,idx,face,effK(sp),offOf(sp));
     if(n===spot){
       const html=`<svg viewBox="-110 -110 220 220" width="220" height="220" style="overflow:visible">
         <line x1="0" y1="0" x2="0" y2="-70" transform="rotate(${face})" stroke="#0b4f6c" stroke-width="4" stroke-dasharray="7 6"/>
@@ -370,7 +422,7 @@ function drawMap(){
       m.addTo(layer);
     }
   });
-  const sp=SPOTS[spot],H=data.spots[spot].hours,r=judge(H,idx,faceOf(sp),kOf(sp));
+  const sp=SPOTS[spot],H=data.spots[spot].hours,r=judge(H,idx,faceOf(sp),effK(sp),offOf(sp));
   $('mapInfo').textContent=`${h}:00 ${sp.name}　波 ${r.h??'—'}m（${H.d[idx]!=null?dirName(H.d[idx])+'から':'—'}）　うねり ${r.sd!=null?dirName(r.sd)+'から':'—'} ${r.sh??'—'}m・${r.sp??'—'}秒　風 ${r.wd!=null?dirName(r.wd)+'から':'—'} ${r.ws??'—'}m/s（${r.wind}）　★${r.sc}`;
 }
 $('hs').addEventListener('input',e=>{hsel=+e.target.value;drawMap();});
@@ -382,6 +434,7 @@ function comment(J,best,a,b,hr,sp,D){
   if(best.sc>=4) s+="\nコンディションは良さそう。この時間を狙って入るのがおすすめです。";
   else if(best.sc===3) s+="\n入れなくはないけれど、風か波質に難あり。期待しすぎず短めに。";
   else s+="\n全体に厳しめ。様子見がおすすめです。";
+  if(best.why) s+=`\n点を下げている理由：${best.why}。`;
   if(best.swA!=null&&best.swA>100) s+="\nうねりの向きがビーチに入りにくい向きです。沖の数値より小さい可能性があります。";
   if(J.some(r=>r.wind==="オンショア"&&r.ws>=5)) s+="\n強めのオンショアの時間帯は面が乱れやすいので避けましょう。";
   const mornCrowd=crowd(sp,D.date,7,best.sc)[0];
@@ -403,13 +456,41 @@ function draw(){
   $('kk').innerHTML=kv.map(v=>`<option value="${v}">×${v}${v===1?'（補正なし）':v<1?'（沖より小さめ）':'（沖より大きめ）'}</option>`).join('');
   $('kk').value=String(kc);
   if(data){drawDays();drawDay();}
+  drawLog();
 }
+function drawLog(){
+  const sp=SPOTS[spot],l=lrnOf(sp),L=logs().filter(r=>r.id===sp.id);
+  if(!$('lgZ').options[1]) $('lgZ').insertAdjacentHTML('beforeend',SIZES.map(([x])=>`<option>${x}</option>`).join(''));
+  if(!$('lgH').options.length){$('lgH').innerHTML=Array.from({length:15},(_,n)=>n+5).map(h=>`<option value="${h}">${h}:00</option>`).join('');$('lgH').value=String(Math.min(19,Math.max(5,new Date().getHours()-1)));}
+  $('lrn').textContent=!l.n?`${sp.name}の記録はまだありません。記録すると、ここに補正の内容が出ます。`
+    :`${sp.name}：記録${l.n}件から補正中。波の大きさ ×${l.kf.toFixed(2)}${l.nz?'':'（サイズの記録なし）'}・★ ${l.off>=0?'+':''}${l.off.toFixed(1)}。${l.n<3?'まだ記録が少ないので、補正は控えめです。':''}`;
+  $('logs').innerHTML=L.slice().reverse().slice(0,10).map(r=>`<li><span>${r.date.slice(5).replace('-','/')} ${r.hr}:00　実際 ★${r.star}${r.size?'・'+esc(r.size):''}　<span style="color:var(--sub)">（予報 ★${r.pred}・${r.s.h!=null?Math.round(r.s.h*r.k*10)/10:'—'}m）</span></span><button class="ghost" data-t="${r.t}">消す</button></li>`).join('');
+}
+function lgMsg(t){$('lgMsg').hidden=false;$('lgMsg').textContent=t;}
+$('lgAdd').onclick=()=>{
+  if(!data) return;
+  const sp=SPOTS[spot],H=data.spots[spot].hours,dt=new Date();dt.setDate(dt.getDate()+ +$('lgD').value);
+  const date=ymd(dt),hr=+$('lgH').value,i=H.t.indexOf(`${date}T${String(hr).padStart(2,'0')}:00`);
+  if(i<0){lgMsg("その日時の予報データがありません。「最新にする」を押してからもう一度記録してください。");return;}
+  const s={};SNAP.forEach(x=>s[x]=H[x]?.[i]??null);
+  const pred=judge(H,i,faceOf(sp),effK(sp),offOf(sp)).sc;
+  const a=logs().filter(r=>!(r.id===sp.id&&r.date===date&&r.hr===hr));
+  a.push({t:Date.now(),id:sp.id,date,hr,star:+$('lgS').value,size:$('lgZ').value||null,pred,k:kOf(sp),s});putLogs(a);
+  delete LRN[sp.id];lgMsg(`記録しました（${sp.name} ${date.slice(5).replace('-','/')} ${hr}:00）。補正に反映しました。`);draw();
+};
+$('logs').onclick=e=>{const b=e.target.closest('button');if(!b)return;putLogs(logs().filter(r=>r.t!==+b.dataset.t));delete LRN[SPOTS[spot].id];draw();};
+$('lgExp').onclick=async()=>{const t=JSON.stringify(logs());try{await navigator.clipboard.writeText(t);lgMsg(`記録${logs().length}件をコピーしました。LINEなどに貼り付けて送れます。`);}catch{prompt("この文字をコピーしてください",t);}};
+$('lgImp').onclick=()=>{const t=prompt("書き出した記録を貼り付けてください");if(!t)return;
+  try{const add=JSON.parse(t);if(!Array.isArray(add))throw 0;const a=logs(),seen=new Set(a.map(r=>r.id+r.date+r.hr));
+    let n=0;for(const r of add){if(r?.id&&r.date&&r.s&&!seen.has(r.id+r.date+r.hr)){a.push(r);seen.add(r.id+r.date+r.hr);n++;}}
+    a.sort((x,y)=>x.t-y.t);putLogs(a);for(const x in LRN)delete LRN[x];lgMsg(`${n}件を読み込みました。`);draw();}
+  catch{lgMsg("読み込めませんでした。書き出した文字をそのまま貼り付けてください。");}};
 
 $('spots').onclick=e=>{const b=e.target.closest('button');if(!b)return;spot=+b.dataset.s;hsel=null;saveSet();draw();map?.flyTo(SPOTS[spot].bl,11,{duration:.6});};
 $('days').onclick=e=>{const b=e.target.closest('button');if(!b)return;day=+b.dataset.d;hsel=null;drawDays();drawDay();};
 $('days').addEventListener('keydown',e=>{if(!data||!/Arrow(Left|Right)/.test(e.key))return;const n=data.spots[spot].days.length;
   day=(day+(e.key==="ArrowRight"?1:n-1))%n;drawDays();drawDay();$('days').children[day]?.focus();});
-["lv","bd","face","kk"].forEach(id=>$(id).addEventListener('change',()=>{saveSet();if(data){drawDays();drawDay();}}));
+["lv","bd","face","kk"].forEach(id=>$(id).addEventListener('change',()=>{saveSet();for(const x in LRN)delete LRN[x];if(data){drawDays();drawDay();}}));
 
 function pickToday(){const td=ymd(new Date()),i=data.spots[spot].days.findIndex(x=>x.date>=td);return Math.max(0,i);}
 function stamp(){
